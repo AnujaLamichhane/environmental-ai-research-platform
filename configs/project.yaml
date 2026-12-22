@@ -1,0 +1,76 @@
+project:
+  name: "Drift-Aware PM2.5 Forecasting Under Sensor Outages: Kathmandu"
+  seed: 42
+  seeds: [42, 1337, 2026]
+
+paths:
+  raw_dir: "data/raw"
+  interim_dir: "data/interim"
+  processed_dir: "data/processed"
+  duckdb_path: "data/processed/kathmandu_aq.duckdb"
+  reports_dir: "outputs/reports"
+  figures_dir: "outputs/figures"
+  metrics_dir: "outputs/metrics"
+  logs_dir: "outputs/logs"
+
+data:
+  stations:
+    phora_durbar:
+      filename: "aq_kathmandu_us_diplomatic_post_phora_durbar_kathmandu.csv"
+      role: "primary"
+      expected_location_id: 3460
+    embassy:
+      filename: "aq_kathmandu_us-diplomatic-post_embassy_kathmandu.csv"
+      role: "replication"
+      expected_location_id: 3459
+  target_parameter: "pm25"
+  auxiliary_parameters: ["o3"]
+  local_timezone: "Asia/Kathmandu"
+  expected_utc_offset: "+05:45"
+  valid_range_pm25:
+    min_inclusive: 0.0
+    max_exclusive: 1000.0
+  acceptance_gate:
+    years: [2018, 2019, 2020]
+    min_valid_coverage: 0.75
+
+splits:
+  train_start: "2017-03-01T00:00:00+05:45"
+  train_end: "2018-12-31T23:00:00+05:45"
+  val_start: "2019-01-01T00:00:00+05:45"
+  val_end: "2019-12-31T23:00:00+05:45"
+  test_start: "2020-01-01T00:00:00+05:45"
+  test_end: "2021-03-31T23:00:00+05:45"
+
+forecasting:
+  horizon_hours: 24
+  issue_hour_local: 8
+  quantiles: [0.05, 0.50, 0.95]
+  lag_hours: [1, 2, 3, 6, 12, 24, 48, 72, 168]
+  rolling_windows_hours: [6, 24, 72, 168]
+  min_history_hours: 168
+
+experiments:
+  imputers: ["none", "ffill", "causal_interp", "train_hour_month_median", "knn"]
+  retraining_policies: ["never", "monthly", "error_triggered", "drift_triggered"]
+  outage_scenarios:
+    - name: "natural"
+      kind: "natural"
+    - name: "mcar_10pct"
+      kind: "random_point"
+      missing_rate: 0.10
+    - name: "mcar_30pct"
+      kind: "random_point"
+      missing_rate: 0.30
+    - name: "blocks_24_72h"
+      kind: "repeated_blocks"
+      min_block_hours: 24
+      max_block_hours: 72
+      target_missing_rate: 0.15
+    - name: "outage_7d"
+      kind: "single_long_outage"
+      duration_hours: 168
+  conformal:
+    alpha: 0.10
+    aci_gamma: 0.05
+    calibration_window: 90
